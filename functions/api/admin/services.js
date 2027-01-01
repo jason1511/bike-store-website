@@ -8,14 +8,25 @@ function createServiceId() {
   return `service_${Date.now()}_${crypto.randomUUID()}`;
 }
 
-function createServiceNumber() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const shortId = crypto.randomUUID().slice(0, 8).toUpperCase();
+async function createServiceNumber(db, date = new Date()) {
+  const dateCode = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(date).replaceAll("-", "");
+  const prefix = `SRV-${dateCode}`;
 
-  return `SRV-${year}${month}${day}-${shortId}`;
+  const row = await db.prepare(`
+    INSERT INTO invoice_sequences (date_code, last_sequence, updated_at)
+    VALUES (?, 1, CURRENT_TIMESTAMP)
+    ON CONFLICT(date_code) DO UPDATE SET
+      last_sequence = last_sequence + 1,
+      updated_at = CURRENT_TIMESTAMP
+    RETURNING last_sequence
+  `).bind(prefix).first();
+
+  return `${prefix}-${String(row.last_sequence).padStart(3, "0")}`;
 }
 
 function normalizeServicePayload(payload) {
@@ -220,7 +231,7 @@ export async function onRequestPost(context) {
     }
 
     const serviceId = createServiceId();
-    const serviceNumber = createServiceNumber();
+    const serviceNumber = await createServiceNumber(env.BIKE_DB);
     const completedAt = getCompletedAtForStatus(service.serviceStatus);
 
     await env.BIKE_DB

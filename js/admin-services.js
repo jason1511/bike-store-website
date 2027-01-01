@@ -600,7 +600,7 @@ function printCurrentService() {
 
         <style>
           @page {
-            size: landscape;
+            size: A5 landscape;
             margin: 5mm;
           }
 
@@ -733,17 +733,6 @@ function printCurrentService() {
               max-height: 136mm !important;
               padding: 4mm 5mm 3mm !important;
               overflow: hidden !important;
-            }
-          }
-
-          @media print and (min-width: 250mm) {
-            .standalone-print-stage {
-              width: 287mm !important;
-              height: 200mm !important;
-            }
-
-            .printable-service {
-              transform: scale(1.435) !important;
             }
           }
         </style>
