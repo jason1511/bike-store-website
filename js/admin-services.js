@@ -595,7 +595,7 @@ function printCurrentService() {
         >
         <link
           rel="stylesheet"
-          href="css/admin-print-service.css"
+          href="css/admin-print-service.css?v=a5-20270101b"
         >
 
         <style>
@@ -648,7 +648,7 @@ function printCurrentService() {
             min-height: 136mm;
             max-height: 136mm;
             margin: 0;
-            padding: 4mm 5mm 3mm;
+            padding: 1mm 0.5mm;
             overflow: hidden;
           }
 
@@ -731,7 +731,7 @@ function printCurrentService() {
               height: 136mm !important;
               min-height: 136mm !important;
               max-height: 136mm !important;
-              padding: 4mm 5mm 3mm !important;
+              padding: 1mm 0.5mm !important;
               overflow: hidden !important;
             }
           }
