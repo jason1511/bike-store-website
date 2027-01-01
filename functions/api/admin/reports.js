@@ -14,6 +14,9 @@ const STOCK_REPORT_FILTERS = {
 
 const REPORT_TITLES = {
   sales: "Laporan Penjualan",
+  retail: "Laporan Penjualan Retail",
+  grosir: "Laporan Penjualan Grosir",
+  service: "Laporan Service",
   stock: "Laporan Pergerakan Stok",
   stock_sales: "Laporan Stok Terjual",
   stock_in: "Laporan Stok Masuk",
@@ -29,7 +32,44 @@ async function tableHasColumn(db, table, column) {
   return (result.results || []).some((row) => row.name === column);
 }
 
-async function getSalesReport(db, from, to) {
+function isSalesReportType(type) {
+  return ["sales", "retail", "grosir"].includes(type);
+}
+
+async function getInvoiceFilter(db, type) {
+  if (type === "sales") return "1";
+  const hasType = await tableHasColumn(db, "invoices", "invoice_type");
+  const wholesale = hasType
+    ? "COALESCE(invoice_type, 'normal') = 'grosir'"
+    : "COALESCE(invoice_number, '') LIKE 'GRS-%'";
+  return type === "grosir" ? wholesale : `NOT (${wholesale})`;
+}
+
+async function getServiceReport(db, from, to) {
+  const result = await db.prepare(`
+    SELECT date(datetime(created_at), '+7 hours') AS report_date,
+           service_number, customer_name, bike_label, service_type,
+           service_status, service_cost, notes, created_by_username
+    FROM services
+    WHERE date(datetime(created_at), '+7 hours') BETWEEN ? AND ?
+    ORDER BY datetime(created_at), service_number
+  `).bind(from, to).all();
+
+  return (result.results || []).map(row => ({
+    date: row.report_date,
+    serviceNumber: row.service_number,
+    customerName: row.customer_name,
+    bike: row.bike_label,
+    serviceType: row.service_type,
+    status: row.service_status,
+    serviceCost: Number(row.service_cost || 0),
+    notes: row.notes || "-",
+    createdBy: row.created_by_username || "-"
+  }));
+}
+
+async function getSalesReport(db, from, to, type) {
+  const invoiceFilter = await getInvoiceFilter(db, type);
   const hasPaymentBank = await tableHasColumn(db, "invoices", "payment_bank");
   const bankSelect = hasPaymentBank ? "i.payment_bank" : "''";
   const hasVoidReason = await tableHasColumn(db, "invoices", "void_reason");
@@ -56,6 +96,7 @@ async function getSalesReport(db, from, to) {
     FROM invoices i
     LEFT JOIN invoice_items ii ON ii.invoice_id = i.id
     WHERE date(datetime(i.created_at), '+7 hours') BETWEEN ? AND ?
+      AND (${invoiceFilter})
     ORDER BY datetime(i.created_at) ASC, ii.created_at ASC
     LIMIT 5000
   `).bind(from, to).all();
@@ -177,17 +218,15 @@ async function getReportAvailableRange(
   db,
   type
 ) {
-  const table =
-    type === "sales"
-      ? "invoices"
-      : "stock_movements";
+  const sales = isSalesReportType(type);
+  const table = sales ? "invoices" : type === "service" ? "services" : "stock_movements";
 
   const movementType =
     STOCK_REPORT_FILTERS[type] || "";
 
-  const movementFilter = movementType
-    ? "WHERE movement_type = ?"
-    : "";
+  const rangeFilter = sales
+    ? `WHERE ${await getInvoiceFilter(db, type)}`
+    : movementType ? "WHERE movement_type = ?" : "";
 
   const statement = db.prepare(`
       SELECT
@@ -205,7 +244,7 @@ async function getReportAvailableRange(
           )
         ) AS last_date
       FROM ${table}
-      ${movementFilter}
+      ${rangeFilter}
     `);
 
   const result = movementType
@@ -270,8 +309,10 @@ if (metadataOnly) {
       return jsonResponse({ error: "Rentang tanggal laporan tidak valid." }, 400);
     }
 
-    const rows = type === "sales"
-      ? await getSalesReport(env.BIKE_DB, from, to)
+    const rows = type === "service"
+      ? await getServiceReport(env.BIKE_DB, from, to)
+      : isSalesReportType(type)
+        ? await getSalesReport(env.BIKE_DB, from, to, type)
       : type === "current_stock"
         ? await getCurrentStockReport(env.BIKE_DB)
         : await getStockReport(

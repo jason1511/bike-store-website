@@ -225,6 +225,9 @@ let generatedReport = null;
 
 const REPORT_TYPE_LABELS = {
   sales: "Laporan Penjualan",
+  retail: "Laporan Penjualan Retail",
+  grosir: "Laporan Penjualan Grosir",
+  service: "Laporan Service",
   stock: "Laporan Pergerakan Stok",
   stock_sales: "Laporan Stok Terjual",
   stock_in: "Laporan Stok Masuk",
@@ -233,6 +236,9 @@ const REPORT_TYPE_LABELS = {
 
 const REPORT_PRINT_TITLES = {
   sales: "LAPORAN PENJUALAN",
+  retail: "LAPORAN PENJUALAN RETAIL",
+  grosir: "LAPORAN PENJUALAN GROSIR",
+  service: "LAPORAN SERVICE",
   stock: "LAPORAN PERGERAKAN STOK",
   stock_sales: "LAPORAN STOK TERJUAL",
   stock_in: "LAPORAN STOK MASUK",
@@ -686,7 +692,20 @@ function getSelectedReportDateRange() {
     to: customTo
   };
 }
+function isSalesReportType(type) {
+  return ["sales", "retail", "grosir"].includes(type);
+}
+
 function getReportColumns(type) {
+  if (type === "service") {
+    return [
+      ["date", "Tgl. Masuk"], ["serviceNumber", "No. Service"],
+      ["customerName", "Customer"], ["bike", "Unit Sepeda"],
+      ["serviceType", "Jenis Service"], ["notes", "Catatan"],
+      ["status", "Status"], ["serviceCost", "Biaya"], ["createdBy", "Admin"]
+    ];
+  }
+
   if (type === "current_stock") {
     return [
       ["bike", "Sepeda"],
@@ -732,7 +751,8 @@ function getReportColumns(type) {
 }
 
 function formatReportCell(key, value) {
-  if (["unitPrice", "lineTotal"].includes(key)) return formatRupiah(Number(value || 0));
+  if (key === "status") return getServiceStatusLabel(value);
+  if (["unitPrice", "lineTotal", "serviceCost"].includes(key)) return formatRupiah(Number(value || 0));
   return String(value ?? "-");
 }
 function formatPrintableReportPeriod(
@@ -943,7 +963,7 @@ function renderPrintableReportComparison(report) {
     return;
   }
 
-  if (report.type !== "sales" || !report.previousPeriod) {
+  if (!isSalesReportType(report.type) || !report.previousPeriod) {
     container.classList.add("is-hidden");
     listElement.innerHTML = "";
     return;
@@ -1131,8 +1151,22 @@ function getFocusedStockReportSummary(
   ];
 }
 
+function getServiceReportSummary(rows) {
+  const completed = rows.filter(row => row.status === "completed");
+  const cancelled = rows.filter(row => row.status === "cancelled").length;
+  const total = completed.reduce((sum, row) => sum + row.serviceCost, 0);
+  return [
+    { label: "Belum Selesai", value: String(rows.length - completed.length - cancelled) },
+    { label: "Selesai", value: String(completed.length) },
+    { label: "Dibatalkan", value: String(cancelled) },
+    { label: "Biaya Service Selesai", value: formatRupiah(total) }
+  ];
+}
+
 function getPrintableReportSummary(report) {
-  if (report.type === "sales") {
+  if (report.type === "service") return getServiceReportSummary(report.rows);
+
+  if (isSalesReportType(report.type)) {
     return getSalesReportSummary(report.rows);
   }
 
@@ -1206,7 +1240,7 @@ function renderPrintableProductSummary(
     return;
   }
 
-  if (report.type !== "sales") {
+  if (!isSalesReportType(report.type)) {
     container.classList.add("is-hidden");
     totalElement.textContent = "0 model · 0 unit";
     listElement.innerHTML = "";
@@ -1279,7 +1313,7 @@ function renderPrintableSalesInsights(report) {
     return;
   }
 
-  if (report.type !== "sales") {
+  if (!isSalesReportType(report.type)) {
     container.classList.add("is-hidden");
     paymentBody.innerHTML = "";
     productBody.innerHTML = "";
@@ -1511,7 +1545,7 @@ function renderPrintableReportTable(
     return;
   }
 
-  if (report.type === "sales") {
+  if (isSalesReportType(report.type)) {
     renderPrintableSalesTable(report, head, body, foot);
     return;
   }
@@ -1553,6 +1587,7 @@ function renderPrintableReportTable(
                         "quantity",
                         "unitPrice",
                         "lineTotal",
+                        "serviceCost",
                         "quantityChange",
                         "quantityBefore",
                         "quantityAfter"
@@ -1604,7 +1639,9 @@ function renderPrintableReportTable(
                 (total, row) => total + Number(row.quantity || 0),
                 0
               )} unit dalam ${report.rows.length} catatan`
-            : `Total ${report.rows.length} pergerakan stok`}
+            : report.type === "service"
+              ? `Total ${report.rows.length} service berdasarkan tanggal masuk (WIB)`
+              : `Total ${report.rows.length} pergerakan stok`}
       </td>
     </tr>
   `;
@@ -1719,7 +1756,7 @@ const printButton =
   );
 
   if (previewSummary) {
-    if (report.type === "sales") {
+    if (isSalesReportType(report.type)) {
       const invoiceGroups = groupSalesReportRows(
         report.rows
       );
@@ -1730,6 +1767,9 @@ const printButton =
 
       previewSummary.textContent =
         `${invoiceGroups.length} invoice · ${units} unit`;
+    } else if (report.type === "service") {
+      previewSummary.textContent = `${report.rows.length} service masuk · ` + getServiceReportSummary(report.rows)
+        .map(item => `${item.label}: ${item.value}`).join(" · ");
     } else if (report.type === "current_stock") {
       const summary = getCurrentStockReportSummary(
         report.rows
@@ -1785,14 +1825,14 @@ async function previewGeneratedReport() {
       { method: "GET" }
     );
 
-    if (type === "sales") {
+    if (isSalesReportType(type)) {
       const previousRange =
         getPreviousReportDateRange(from, to);
 
       if (previousRange) {
         try {
           const previousReport = await fetchAdminJson(
-            `/api/admin/reports?type=sales&from=${encodeURIComponent(previousRange.from)}&to=${encodeURIComponent(previousRange.to)}`,
+            `/api/admin/reports?type=${encodeURIComponent(type)}&from=${encodeURIComponent(previousRange.from)}&to=${encodeURIComponent(previousRange.to)}`,
             { method: "GET" }
           );
 

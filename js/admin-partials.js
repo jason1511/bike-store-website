@@ -1,7 +1,7 @@
 /* =========================
    ADMIN PARTIAL LOADER
 ========================= */
-const ADMIN_PARTIAL_VERSION = "admin-partials-9";
+const ADMIN_PARTIAL_VERSION = "admin-partials-10";
 
 const ADMIN_PARTIALS = [
   "bikes",
