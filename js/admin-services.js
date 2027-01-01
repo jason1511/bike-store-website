@@ -498,6 +498,27 @@ function getServiceByIdFromCache(serviceId) {
   return adminServicesCache.find((service) => service.id === serviceId) || null;
 }
 
+function renderServicePrintItems(service) {
+  const body = document.querySelector("#adminServiceModal .printable-service-table tbody");
+  if (!body) return;
+
+  const items = Array.isArray(service.items) && service.items.length
+    ? service.items
+    : [service];
+
+  body.replaceChildren();
+  for (const item of items) {
+    const row = body.insertRow();
+    row.className = "printable-service-main-row";
+    row.insertCell().textContent = item.bikeLabel || service.bikeLabel || "-";
+    row.insertCell().textContent = item.serviceType || "-";
+    row.insertCell().textContent = getServiceStatusLabel(item.serviceStatus || service.serviceStatus);
+    const cost = row.insertCell();
+    cost.className = "is-right";
+    cost.textContent = formatRupiah(item.serviceCost);
+  }
+}
+
 function setServicePrintText(id, value) {
   const element = document.getElementById(id);
 
@@ -522,10 +543,7 @@ function openServiceModal(service) {
   setServicePrintText("printServiceCustomerPhone", service.customerPhone || "-");
   setServicePrintText("printServiceCustomerAddress", service.customerAddress || "-");
 
-  setServicePrintText("printServiceBikeLabel", service.bikeLabel);
-  setServicePrintText("printServiceType", service.serviceType);
-  setServicePrintText("printServiceStatusTable", getServiceStatusLabel(service.serviceStatus));
-  setServicePrintText("printServiceCost", formatRupiah(service.serviceCost));
+  renderServicePrintItems(service);
   setServicePrintText("printServiceTotal", formatRupiah(service.serviceCost));
 
   setServicePrintText("printServiceNotes", service.notes || "-");
