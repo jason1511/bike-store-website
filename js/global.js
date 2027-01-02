@@ -381,5 +381,17 @@ async function setupAdminNavbarItem() {
 /* =========================
    INIT
 ========================= */
+function updateCopyrightYear(date = new Date()) {
+  const year = new Intl.DateTimeFormat("en", {
+    year: "numeric",
+    timeZone: "Asia/Jakarta"
+  }).format(date);
+
+  document.querySelectorAll("[data-copyright-year]").forEach(element => {
+    element.textContent = year;
+  });
+}
+
+updateCopyrightYear();
 setupThemeToggle();
 setupAdminNavbarItem();
